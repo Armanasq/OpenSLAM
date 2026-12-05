@@ -67,3 +67,23 @@ The development server is for a trusted local user. Dataset, configuration and p
 The historical design and implementation notes are retained under [docs/](docs/). A complete deployment, real-estimator integration matrix and benchmark reproduction are not established by this repository update.
 
 [MIT licence](LICENSE) applies to the project's own code.
+
+## Author and maintainer
+
+**Arman Asgharpoor Golroudbari**
+
+[ORCID](https://orcid.org/0000-0001-6271-4533) · [Google Scholar](https://scholar.google.com/citations?user=IlAgF9UAAAAJ) · [Academic website](https://armanasq.github.io/) · [GitHub](https://github.com/Armanasq) · [Academic email](mailto:A.Asgharpoor@ut.ac.ir)
+
+## Citation
+
+Cite this software prototype when reusing its implementation. Cite any integrated SLAM algorithms and datasets separately; this repository does not establish a validated benchmark or a peer-reviewed paper. Machine-readable citation metadata: [CITATION.cff](CITATION.cff).
+
+```bibtex
+@software{asgharpoor2026openslam,
+  author = {Asgharpoor Golroudbari, Arman},
+  title = {{OpenSLAM: A Prototype Framework for SLAM Integration and Evaluation}},
+  year = {2026},
+  url = {https://github.com/Armanasq/OpenSLAM},
+  note = {Computer software; specify the revision used}
+}
+```
