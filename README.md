@@ -1,8 +1,27 @@
+<p align="center"><img src="assets/logo.jpg" width="160" alt="OpenSLAM"></p>
+
 # OpenSLAM
 
 A local development prototype for integrating and evaluating SLAM algorithms. The repository combines dataset adapters, plugin and workflow execution, trajectory metrics, a FastAPI backend and a React interface. It is not a validated SLAM benchmark suite or a production multi-user service.
 
 ## Architecture
+
+```mermaid
+flowchart LR
+    UI[React interface] <-->|HTTP and WebSocket| API[FastAPI service]
+    API --> DS[Dataset and algorithm records]
+    API --> Gate[Run endpoint]
+    Gate --> Stop[501: execution adapter not connected]
+    subgraph Integration modules
+        P[Plugin and workflow executors]
+        T[Trajectory conversion and alignment]
+        M[ATE and RPE implementations]
+        P --> T --> M
+    end
+    Gate -. integration required .-> P
+```
+
+The dashed connection is not implemented in the active API. The modules below exist in the source but must be wired and validated before the UI can report real benchmarks.
 
 | Layer | Source |
 |---|---|
@@ -13,7 +32,7 @@ A local development prototype for integrating and evaluating SLAM algorithms. Th
 | Frontend | [frontend/](frontend/) |
 | Configuration and examples | [config/](config/), [plugins/](plugins/), [algorithms/](algorithms/) |
 
-The API receives dataset and algorithm configurations, manages run state, and exposes evaluation and visualization results. The frontend consumes those API and WebSocket interfaces. Python, C++ and container wrappers are separate integration paths; the presence of a wrapper does not establish that the referenced upstream estimator is installed or working.
+The API receives dataset and algorithm configurations and exposes run and visualization interfaces. The active execution route now returns HTTP 501 for a valid configuration instead of fabricating ATE, RPE and other scores. The status endpoint identifies the unavailable execution adapter. The frontend consumes those API and WebSocket interfaces. Python, C++ and container wrappers are separate integration paths; the presence of a wrapper does not establish that the referenced upstream estimator is installed or working.
 
 ## Local development
 
@@ -31,7 +50,9 @@ The launcher installs the declared dependencies, checks that the required ports 
 - API schema: http://127.0.0.1:8007/docs
 - Logs: logs/backend.log and logs/frontend.log
 
-Stop the launcher with Ctrl-C. It terminates the process groups it started.
+Stop the launcher with Ctrl-C. It terminates the process groups it started. Running `python run_backend.py` directly also defaults to loopback; explicit environment settings may override the host and port.
+
+The lightweight configuration tests run with `python -m unittest discover -s tests -p test_server_options.py -v`. Install the declared backend requirements to run `python -m unittest discover -s tests -p test_run_endpoint.py -v`. These checks do not establish end-to-end estimator integration.
 
 ## Integrating an estimator
 
