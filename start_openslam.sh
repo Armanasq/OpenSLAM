@@ -21,19 +21,9 @@ cd "$SCRIPT_DIR"
 
 echo -e "${BLUE}[1/4] Checking Python environment...${NC}"
 
-# Check if virtual environment exists
-if [ ! -d "venv" ]; then
-    echo "  Creating virtual environment..."
-    python3 -m venv venv
-fi
 
 # Activate virtual environment
-source venv/bin/activate
-
-# Install Python dependencies
-echo "  Installing Python dependencies..."
-pip install -q --upgrade pip
-pip install -q -r requirements.txt 2>&1 | grep -v "Requirement already satisfied" || true
+source ~/.venv/bin/activate
 
 echo -e "${GREEN}✓ Python environment ready${NC}"
 echo ""

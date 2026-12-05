@@ -112,3 +112,16 @@ async def reload_plugins():
 @router.get("/health")
 async def health():
     return create_api_response({"status": "healthy"})
+@router.get("/runs")
+async def get_runs():
+    return create_api_response({"runs": []})
+@router.post("/dataset/load")
+async def load_dataset_endpoint(request: dict):
+    path = request.get("path")
+    name = request.get("name")
+    if not path or not name:
+        return format_error("Path and name required", 1001, {"fields": ["path", "name"]})
+    result = dataset_manager.load_kitti_dataset(path)
+    if "error" in result:
+        return result
+    return create_api_response(result)

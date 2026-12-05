@@ -29,16 +29,17 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, 
 from backend.api.routes import router
 app.include_router(router, prefix="/api")
 from fastapi import WebSocket, WebSocketDisconnect
-connections = []
-@app.websocket("/ws")
-async def websocket_endpoint(websocket: WebSocket):
+connections = {}
+@app.websocket("/ws/{client_id}")
+async def websocket_endpoint(websocket: WebSocket, client_id: str):
     await websocket.accept()
-    connections.append(websocket)
+    connections[client_id] = websocket
     try:
         while True:
             data = await websocket.receive_text()
     except WebSocketDisconnect:
-        connections.remove(websocket)
+        if client_id in connections:
+            del connections[client_id]
 if __name__ == "__main__":
     import uvicorn
     backend_host = config.get("server.backend_host")
