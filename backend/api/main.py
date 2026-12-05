@@ -19,10 +19,10 @@ BASE_DIR = Path(__file__).parent.parent.parent.absolute()
 UPLOAD_DIR = BASE_DIR / 'uploads'
 DATA_DIR = BASE_DIR / 'data'
 RESULTS_DIR = BASE_DIR / 'results'
-BACKEND_HOST = os.getenv('OPENSLAM_BACKEND_HOST', '0.0.0.0')
+BACKEND_HOST = os.getenv('OPENSLAM_BACKEND_HOST', '127.0.0.1')
 BACKEND_PORT = int(os.getenv('OPENSLAM_BACKEND_PORT', 8007))
 from backend.core import format_detector, format_converter, gt_aligner, slam_interface, metrics, plotter, data_loader, visualizer
-app = FastAPI(title='openslam', version='2.0.0', description='research-grade slam evaluation platform')
+app = FastAPI(title='openslam', version='2.0.0', description='local SLAM integration and evaluation prototype')
 app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_credentials=True, allow_methods=['*'], allow_headers=['*'])
 datasets = {}
 algorithms = {}
@@ -44,7 +44,7 @@ def root():
     return {'name': 'openslam', 'version': '2.0.0', 'status': 'running', 'timestamp': datetime.now().isoformat(), 'uptime': 0, 'active_connections': len(ws_connections)}
 @app.get('/api/health')
 def health_check():
-    return {'status': 'healthy', 'datasets': len(datasets), 'algorithms': len(algorithms), 'runs': len(runs), 'connections': len(ws_connections), 'timestamp': datetime.now().isoformat()}
+    return {'status': 'healthy', 'execution': 'not_connected', 'datasets': len(datasets), 'algorithms': len(algorithms), 'runs': len(runs), 'connections': len(ws_connections), 'timestamp': datetime.now().isoformat()}
 @app.post('/api/dataset/load')
 async def load_dataset(data: dict = Body(...)):
     path_str = data.get('path')
@@ -296,26 +296,15 @@ def get_algorithm_templates():
 async def create_run(data: dict = Body(...)):
     dataset_id = data.get('dataset_id')
     algorithm_id = data.get('algorithm_id')
-    config_override = data.get('config', {})
-    task_type = data.get('task_type', 'general')
-    priority = data.get('priority', 'normal')
     if not dataset_id or not algorithm_id:
         raise HTTPException(400, 'dataset_id and algorithm_id required')
     if dataset_id not in datasets:
         raise HTTPException(404, 'dataset not found')
     if algorithm_id not in algorithms:
         raise HTTPException(404, 'algorithm not found')
-    ds = datasets[dataset_id]
-    algo = algorithms[algorithm_id]
-    if ds['status'] != 'processed':
+    if datasets[dataset_id]['status'] != 'processed':
         raise HTTPException(400, 'dataset not processed')
-    run_id = str(uuid.uuid4())[:8]
-    timestamp_now = datetime.now().isoformat()
-    runs[run_id] = {'id': run_id, 'dataset_id': dataset_id, 'dataset_name': ds['name'], 'algorithm_id': algorithm_id, 'algorithm_name': algo['name'], 'status': 'queued', 'priority': priority, 'task_type': task_type, 'config': config_override, 'timestamp': timestamp_now, 'created': timestamp_now, 'updated': timestamp_now, 'started': None, 'completed': None, 'progress': 0, 'current_frame': 0, 'total_frames': ds['frames'], 'metrics': {}, 'plots': [], 'error': None, 'duration': 0, 'failure_events': [], 'robustness_timeline': [], 'task_alignment': {}}
-    _log_activity('created', 'run', run_id, {'dataset': ds['name'], 'algorithm': algo['name']})
-    await _broadcast_update({'type': 'run_created', 'run': runs[run_id]})
-    asyncio.create_task(_execute_run(run_id, ds, algo, config_override, task_type))
-    return runs[run_id]
+    raise HTTPException(501, 'Live estimator execution is not connected. No benchmark was run.')
 @app.get('/api/runs')
 def list_runs(status: Optional[str] = Query(None), dataset_id: Optional[str] = Query(None), algorithm_id: Optional[str] = Query(None), task_type: Optional[str] = Query(None), sort: Optional[str] = Query('timestamp'), order: Optional[str] = Query('desc'), limit: Optional[int] = Query(100), offset: Optional[int] = Query(0)):
     filtered = list(runs.values())
@@ -448,48 +437,6 @@ async def _broadcast_update(message: dict):
     for client_id in dead_connections:
         if client_id in ws_connections:
             del ws_connections[client_id]
-async def _execute_run(run_id: str, ds: dict, algo: dict, config_override: dict, task_type: str):
-    try:
-        start_time = time.time()
-        runs[run_id]['status'] = 'running'
-        runs[run_id]['started'] = datetime.now().isoformat()
-        runs[run_id]['updated'] = datetime.now().isoformat()
-        runs[run_id]['progress'] = 0
-        _log_activity('started', 'run', run_id)
-        await _broadcast_update({'type': 'run_update', 'run_id': run_id, 'status': 'running', 'progress': 0})
-        output_dir = RESULTS_DIR / run_id
-        output_dir.mkdir(parents=True, exist_ok=True)
-        (output_dir / 'plots').mkdir(parents=True, exist_ok=True)
-        total_frames = ds['frames']
-        for i in range(0, 101, 10):
-            await asyncio.sleep(0.2)
-            runs[run_id]['progress'] = i
-            runs[run_id]['current_frame'] = int(total_frames * i / 100)
-            await _broadcast_update({'type': 'run_update', 'run_id': run_id, 'progress': i, 'current_frame': runs[run_id]['current_frame']})
-        fake_metrics = {'ate_rmse': round(np.random.uniform(0.1, 2.0), 4), 'ate_mean': round(np.random.uniform(0.05, 1.5), 4), 'ate_std': round(np.random.uniform(0.02, 0.5), 4), 'ate_median': round(np.random.uniform(0.05, 1.5), 4), 'ate_max': round(np.random.uniform(1.0, 5.0), 4), 'rpe_rmse': round(np.random.uniform(0.01, 0.5), 4), 'rpe_mean': round(np.random.uniform(0.005, 0.3), 4), 'rpe_std': round(np.random.uniform(0.002, 0.1), 4), 'rpe_median': round(np.random.uniform(0.005, 0.3), 4), 'robustness_score': round(np.random.uniform(60, 95), 2), 'task_alignment_score': round(np.random.uniform(70, 98), 2), 'completion_rate': round(np.random.uniform(85, 100), 2), 'loop_closures': int(np.random.uniform(5, 50)), 'lost_frames': int(np.random.uniform(0, 20))}
-        runs[run_id]['robustness_score'] = fake_metrics['robustness_score']
-        runs[run_id]['task_alignment_score'] = fake_metrics['task_alignment_score']
-        runs[run_id]['status'] = 'completed'
-        runs[run_id]['completed'] = datetime.now().isoformat()
-        runs[run_id]['updated'] = datetime.now().isoformat()
-        runs[run_id]['progress'] = 100
-        runs[run_id]['current_frame'] = total_frames
-        runs[run_id]['metrics'] = fake_metrics
-        runs[run_id]['duration'] = round(time.time() - start_time, 2)
-        runs[run_id]['plots'] = [{'name': 'trajectory_2d', 'path': f'/api/plot/{run_id}/trajectory_2d.png', 'type': 'trajectory'}, {'name': 'trajectory_3d', 'path': f'/api/plot/{run_id}/trajectory_3d.png', 'type': 'trajectory'}, {'name': 'error_distribution', 'path': f'/api/plot/{run_id}/error_distribution.png', 'type': 'analysis'}, {'name': 'ate_over_time', 'path': f'/api/plot/{run_id}/ate_over_time.png', 'type': 'analysis'}, {'name': 'rpe_over_time', 'path': f'/api/plot/{run_id}/rpe_over_time.png', 'type': 'analysis'}, {'name': 'robustness_timeline', 'path': f'/api/plot/{run_id}/robustness_timeline.png', 'type': 'robustness'}]
-        if algo['id'] in algorithms:
-            algorithms[algo['id']]['runs_count'] += 1
-            algorithms[algo['id']]['last_run'] = datetime.now().isoformat()
-        _log_activity('completed', 'run', run_id, {'duration': runs[run_id]['duration'], 'ate_rmse': fake_metrics['ate_rmse']})
-        await _broadcast_update({'type': 'run_update', 'run_id': run_id, 'status': 'completed', 'progress': 100})
-    except Exception as e:
-        runs[run_id]['status'] = 'failed'
-        runs[run_id]['completed'] = datetime.now().isoformat()
-        runs[run_id]['updated'] = datetime.now().isoformat()
-        runs[run_id]['error'] = str(e)
-        runs[run_id]['duration'] = round(time.time() - start_time, 2)
-        _log_activity('failed', 'run', run_id, {'error': str(e)})
-        await _broadcast_update({'type': 'run_update', 'run_id': run_id, 'status': 'failed', 'error': str(e)})
 def _get_dir_size(path: Path) -> str:
     try:
         total_size = sum(f.stat().st_size for f in path.rglob('*') if f.is_file())
@@ -614,6 +561,6 @@ async def shutdown():
 if __name__ == '__main__':
     import uvicorn
     import os
-    host = os.getenv('OPENSLAM_BACKEND_HOST', '0.0.0.0')
+    host = os.getenv('OPENSLAM_BACKEND_HOST', '127.0.0.1')
     port = int(os.getenv('OPENSLAM_BACKEND_PORT', 8007))
     uvicorn.run(app, host=host, port=port)
